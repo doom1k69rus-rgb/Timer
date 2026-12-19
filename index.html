@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Оверлей секундомера</title>
+  <style>
+    :root {
+      --fill-alpha: 0.92;
+      --stroke-alpha: 0.95;
+      --digit-stroke: 2px;
+      --bar-stroke: 2px;
+      --bar-width: 280px;
+      --bar-scale: 1;
+      --gap-main: 12px;
+      --timer-size: 64px;
+      --clock-size: 28px;
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-weight: 800;
+      font-style: italic;
+      color: rgba(255, 224, 110, var(--fill-alpha));
+      -webkit-font-smoothing: antialiased;
+    }
+    .styled-text {
+      color: rgba(255, 224, 110, var(--fill-alpha));
+      -webkit-text-stroke: var(--digit-stroke) rgba(235, 132, 22, var(--stroke-alpha));
+      paint-order: stroke fill;
+    }
+    .overlay-wrap {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--gap-main);
+      padding: 16px;
+    }
+    .timer-row {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.06em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .timer-hm {
+      font-size: var(--timer-size);
+    }
+    .timer-sec {
+      font-size: calc(var(--timer-size) * 0.56);
+    }
+    .road-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: calc(var(--clock-size) * 0.92);
+    }
+    .road-emoji {
+      font-style: normal;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+    }
+    .progress-outer {
+      width: var(--bar-width);
+      height: calc(18px * var(--bar-scale));
+      border: var(--bar-stroke) solid rgba(235, 132, 22, var(--stroke-alpha));
+      border-radius: 999px;
+      background: transparent;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: rgba(255, 224, 110, var(--fill-alpha));
+      transition: width 0.2s linear;
+    }
+    .msk-clock {
+      font-size: var(--clock-size);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .control-panel {
+      display: none;
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 16px;
+      background: #14161b;
+      color: #f3f4f6;
+      font-style: normal;
+      font-weight: 600;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 100vh;
+    }
+    body.is-control {
+      background: #14161b;
+    }
+    body.is-control .overlay-wrap {
+      display: none;
+    }
+    body.is-control .control-panel {
+      display: flex;
+    }
+    .top-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .btn {
+      width: 100%;
+      height: 44px;
+      border: 1px solid #2e3440;
+      border-radius: 10px;
+      background: #232834;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: #eab308;
+      color: #111827;
+      border-color: #eab308;
+    }
+    .inputs-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+    }
+    .field-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 100%;
+    }
+    .field-label {
+      font-size: 12px;
+      color: #9ca3af;
+    }
+    .full-input {
+      width: 100%;
+      height: 42px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid #2e3440;
+      background: #1b1f27;
+      color: #ffffff;
+      font-size: 15px;
+    }
+    .sliders-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .slider-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: #d1d5db;
+    }
+    .slider-item input[type=range] {
+      width: 100%;
+      accent-color: #eab308;
+    }
+  </style>
+</head>
+<body>
+  <div class="overlay-wrap" id="overlay">
+    <div class="timer-row styled-text">
+      <span class="timer-hm" id="timerHm">00:00</span>
+      <span class="timer-sec" id="timerSec">00</span>
+    </div>
+    <div class="road-row">
+      <span class="road-emoji">🛣️</span>
+      <span class="styled-text" id="roadText">0 км</span>
+      <span class="road-emoji">🛣️</span>
+    </div>
+    <div class="progress-outer">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div class="msk-clock styled-text" id="mskClock">00:00</div>
+  </div>
+
+  <div class="control-panel" id="controlPanel">
+    <div class="top-actions">
+      <button class="btn btn-primary" id="btnToggle">Старт</button>
+      <button class="btn" id="btnReset">Сброс</button>
+    </div>
+
+    <div class="inputs-stack">
+      <div class="field-block">
+        <label class="field-label" for="inStart">Старт таймера (ЧЧ:ММ:СС)</label>
+        <input class="full-input" id="inStart" type="text" placeholder="00:00:00" />
+      </div>
+      <div class="field-block">
+        <label class="field-label" for="inTarget">Цель прогресса (ЧЧ:ММ:СС)</label>
+        <input class="full-input" id="inTarget" type="text" placeholder="01:00:00" />
+      </div>
+      <div class="field-block">
+        <label class="field-label" for="inRoad">Текст между эмодзи</label>
+        <input class="full-input" id="inRoad" type="text" placeholder="0 км" />
+      </div>
+    </div>
+
+    <div class="sliders-stack">
+      <div class="slider-item">
+        <div class="slider-head"><span>Прозрачность цифр</span><span id="vFill">92%</span></div>
+        <input id="sFill" type="range" min="10" max="100" value="92" />
+      </div>
+      <div class="slider-item">
+        <div class="slider-head"><span>Толщина обводки цифр</span><span id="vDigitStroke">2.0px</span></div>
+        <input id="sDigitStroke" type="range" min="0" max="8" step="0.5" value="2" />
+      </div>
+      <div class="slider-item">
+        <div class="slider-head"><span>Толщина обводки полоски</span><span id="vBarStroke">2.0px</span></div>
+        <input id="sBarStroke" type="range" min="0" max="8" step="0.5" value="2" />
+      </div>
+      <div class="slider-item">
+        <div class="slider-head"><span>Длина полоски</span><span id="vBarWidth">280px</span></div>
+        <input id="sBarWidth" type="range" min="120" max="640" step="10" value="280" />
+      </div>
+      <div class="slider-item">
+        <div class="slider-head"><span>Масштаб полоски</span><span id="vBarScale">1.0x</span></div>
+        <input id="sBarScale" type="range" min="0.5" max="2.5" step="0.1" value="1" />
+      </div>
+      <div class="slider-item">
+        <div class="slider-head"><span>Отступ между секундомером и временем</span><span id="vGap">12px</span></div>
+        <input id="sGap" type="range" min="0" max="48" step="2" value="12" />
+      </div>
+      <div class="slider-item">
+        <div class="slider-head"><span>Размер шрифта секундомера</span><span id="vTimerSize">64px</span></div>
+        <input id="sTimerSize" type="range" min="24" max="140" step="2" value="64" />
+      </div>
+      <div class="slider-item">
+        <div class="slider-head"><span>Размер шрифта времени МСК</span><span id="vClockSize">28px</span></div>
+        <input id="sClockSize" type="range" min="14" max="72" step="2" value="28" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const room = (params.get("room") || "demo-room").trim();
+    const isControl = params.get("mode") === "control";
+    if (isControl) document.body.classList.add("is-control");
+
+    const topicUrl = "https://ntfy.sh/obs-sw-" + encodeURIComponent(room);
+
+    const state = {
+      running: false,
+      baseMs: 0,
+      startedAt: 0,
+      targetMs: 3600000,
+      road: "0 км",
+      fillAlpha: 0.92,
+      strokeAlpha: 0.95,
+      digitStroke: 2,
+      barStroke: 2,
+      barWidth: 280,
+      barScale: 1,
+      gapMain: 12,
+      timerSize: 64,
+      clockSize: 28,
+    };
+
+    function parseStartMs(str) {
+      const clean = String(str || "").trim();
+      if (!clean) return 0;
+      const parts = clean.split(":").map((n) => parseInt(n, 10) || 0);
+      if (parts.length === 3) {
+        return (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000;
+      }
+      if (parts.length === 2) {
+        return (parts[0] * 60 + parts[1]) * 1000;
+      }
+      return (parts[0] || 0) * 1000;
+    }
+
+    function getElapsedMs() {
+      if (!state.running) return state.baseMs;
+      return state.baseMs + Math.max(0, Date.now() - state.startedAt);
+    }
+
+    function pad2(n) {
+      return String(Math.floor(n)).padStart(2, "0");
+    }
+
+    function applyStyles() {
+      const r = document.documentElement.style;
+      r.setProperty("--fill-alpha", String(state.fillAlpha));
+      r.setProperty("--stroke-alpha", String(state.strokeAlpha));
+      r.setProperty("--digit-stroke", state.digitStroke + "px");
+      r.setProperty("--bar-stroke", state.barStroke + "px");
+      r.setProperty("--bar-width", state.barWidth + "px");
+      r.setProperty("--bar-scale", String(state.barScale));
+      r.setProperty("--gap-main", state.gapMain + "px");
+      r.setProperty("--timer-size", state.timerSize + "px");
+      r.setProperty("--clock-size", state.clockSize + "px");
+      document.getElementById("roadText").textContent = state.road;
+    }
+
+    function renderFrame() {
+      const elapsed = getElapsedMs();
+      const totalSec = Math.floor(elapsed / 1000);
+      const hh = Math.floor(totalSec / 3600);
+      const mm = Math.floor((totalSec % 3600) / 60);
+      const ss = totalSec % 60;
+      document.getElementById("timerHm").textContent = pad2(hh) + ":" + pad2(mm);
+      document.getElementById("timerSec").textContent = pad2(ss);
+
+      const pct = state.targetMs > 0 ? Math.min(100, (elapsed / state.targetMs) * 100) : 0;
+      document.getElementById("progressFill").style.width = pct.toFixed(2) + "%";
+
+      const msk = new Intl.DateTimeFormat("ru-RU", {
+        timeZone: "Europe/Moscow",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date());
+      document.getElementById("mskClock").textContent = msk;
+
+      if (isControl) {
+        document.getElementById("btnToggle").textContent = state.running ? "Пауза" : "Старт";
+      }
+    }
+
+    async function publishState() {
+      if (!isControl) return;
+      try {
+        await fetch(topicUrl, {
+          method: "POST",
+          body: JSON.stringify(state),
+        });
+      } catch (_) {}
+    }
+
+    function subscribeRoom() {
+      const es = new EventSource(topicUrl + "/sse");
+      es.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (!msg || !msg.message) return;
+          const next = JSON.parse(msg.message);
+          Object.assign(state, next);
+          applyStyles();
+          renderFrame();
+        } catch (_) {}
+      };
+    }
+
+    if (isControl) {
+      document.getElementById("btnToggle").addEventListener("click", () => {
+        if (state.running) {
+          state.baseMs = getElapsedMs();
+          state.running = false;
+        } else {
+          state.startedAt = Date.now();
+          state.running = true;
+        }
+        renderFrame();
+        publishState();
+      });
+
+      document.getElementById("btnReset").addEventListener("click", () => {
+        state.running = false;
+        state.baseMs = 0;
+        state.startedAt = 0;
+        renderFrame();
+        publishState();
+      });
+
+      ["inStart", "inTarget", "inRoad"].forEach((id) => {
+        const el = document.getElementById(id);
+        el.addEventListener("focus", () => {
+          el.value = "";
+        });
+      });
+
+      document.getElementById("inStart").addEventListener("change", (e) => {
+        state.baseMs = parseStartMs(e.target.value);
+        if (state.running) state.startedAt = Date.now();
+        renderFrame();
+        publishState();
+      });
+
+      document.getElementById("inTarget").addEventListener("change", (e) => {
+        const ms = parseStartMs(e.target.value);
+        if (ms > 0) state.targetMs = ms;
+        renderFrame();
+        publishState();
+      });
+
+      document.getElementById("inRoad").addEventListener("input", (e) => {
+        state.road = e.target.value || "0 км";
+        applyStyles();
+        publishState();
+      });
+
+      const bindSlider = (id, valId, suffix, applyFn) => {
+        const s = document.getElementById(id);
+        const v = document.getElementById(valId);
+        s.addEventListener("input", () => {
+          const num = parseFloat(s.value);
+          v.textContent = num + suffix;
+          applyFn(num);
+          applyStyles();
+          publishState();
+        });
+      };
+
+      bindSlider("sFill", "vFill", "%", (n) => { state.fillAlpha = n / 100; });
+      bindSlider("sDigitStroke", "vDigitStroke", "px", (n) => { state.digitStroke = n; });
+      bindSlider("sBarStroke", "vBarStroke", "px", (n) => { state.barStroke = n; });
+      bindSlider("sBarWidth", "vBarWidth", "px", (n) => { state.barWidth = n; });
+      bindSlider("sBarScale", "vBarScale", "x", (n) => { state.barScale = n; });
+      bindSlider("sGap", "vGap", "px", (n) => { state.gapMain = n; });
+      bindSlider("sTimerSize", "vTimerSize", "px", (n) => { state.timerSize = n; });
+      bindSlider("sClockSize", "vClockSize", "px", (n) => { state.clockSize = n; });
+    } else {
+      subscribeRoom();
+    }
+
+    applyStyles();
+    renderFrame();
+    setInterval(renderFrame, 250);
+  </script>
+</body>
+</html>
