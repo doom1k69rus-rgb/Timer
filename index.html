@@ -1,442 +1,380 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Оверлей секундомера</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Секундомер, время МСК и полоска прогресса</title>
   <style>
     :root {
-      --fill-alpha: 0.92;
-      --stroke-alpha: 0.95;
-      --digit-stroke: 2px;
-      --bar-stroke: 2px;
-      --bar-width: 280px;
+      --sw-size: 64px;
+      --sec-size: calc(var(--sw-size) * 0.5625);
+      --msk-size: 64px;
+      --time-gap: 4px;
+      --fill-alpha: 0.72;
+      --stroke-alpha: 0.92;
+      --shadow-alpha: 0.55;
+      --text-stroke: 0.055em;
+      --bar-width: 240px;
       --bar-scale: 1;
-      --gap-main: 12px;
-      --timer-size: 64px;
-      --clock-size: 28px;
+      --bar-stroke: 2px;
     }
+
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
     }
+
     html, body {
       width: 100%;
       height: 100%;
       background: transparent;
-      font-family: system-ui, -apple-system, sans-serif;
-      font-weight: 800;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body.overlay {
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 8px 14px;
+    }
+
+    body.control {
+      background: #141519;
+      color: #f4f4f6;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: flex-start;
+      gap: 18px;
+      padding: 18px;
+      overflow-y: auto;
+    }
+
+    .hud {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 18px;
       font-style: italic;
-      color: rgba(255, 224, 110, var(--fill-alpha));
-      -webkit-font-smoothing: antialiased;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.01em;
+      line-height: 1;
+      user-select: none;
     }
-    .styled-text {
-      color: rgba(255, 224, 110, var(--fill-alpha));
-      -webkit-text-stroke: var(--digit-stroke) rgba(235, 132, 22, var(--stroke-alpha));
-      paint-order: stroke fill;
-    }
-    .overlay-wrap {
+
+    .left-stack {
       display: inline-flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: var(--gap-main);
-      padding: 16px;
+      gap: var(--time-gap);
+      padding-right: 0.14em;
     }
-    .timer-row {
+
+    .timer {
       display: inline-flex;
       align-items: baseline;
       gap: 0.06em;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
     }
-    .timer-hm {
-      font-size: var(--timer-size);
+
+    .digit-style {
+      color: rgba(255, 224, 110, var(--fill-alpha));
+      -webkit-text-stroke: var(--text-stroke) rgba(235, 132, 22, var(--stroke-alpha));
+      paint-order: stroke fill;
+      filter: drop-shadow(0 2px 4px rgba(140, 62, 0, var(--shadow-alpha)));
     }
-    .timer-sec {
-      font-size: calc(var(--timer-size) * 0.56);
+
+    .hm {
+      font-size: var(--sw-size);
     }
-    .road-row {
+
+    .sec {
+      font-size: var(--sec-size);
+    }
+
+    .msk {
+      font-size: var(--msk-size);
+    }
+
+    .progress-wrap {
       display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-size: calc(var(--clock-size) * 0.92);
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 5px;
+      transform: scale(var(--bar-scale));
+      transform-origin: left center;
     }
-    .road-emoji {
+
+    .progress-row-top {
+      font-size: 16px;
+      line-height: 1.1;
+      white-space: nowrap;
+      --text-stroke: 0.08em;
+    }
+
+    .progress-row-top .road {
       font-style: normal;
-      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+      -webkit-text-stroke: 0;
+      filter: none;
     }
-    .progress-outer {
+
+    .progress-track {
       width: var(--bar-width);
-      height: calc(18px * var(--bar-scale));
+      height: 18px;
+      background: transparent;
       border: var(--bar-stroke) solid rgba(235, 132, 22, var(--stroke-alpha));
       border-radius: 999px;
-      background: transparent;
       overflow: hidden;
+      filter: drop-shadow(0 2px 4px rgba(140, 62, 0, var(--shadow-alpha)));
     }
+
     .progress-fill {
       height: 100%;
       width: 0%;
       background: rgba(255, 224, 110, var(--fill-alpha));
-      transition: width 0.2s linear;
+      transition: width 0.2s ease;
     }
-    .msk-clock {
-      font-size: var(--clock-size);
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
+
+    .progress-row-bottom {
+      font-size: 14px;
+      line-height: 1.1;
+      white-space: nowrap;
+      --text-stroke: 0.08em;
     }
-    .control-panel {
+
+    .panel {
       display: none;
       width: 100%;
-      max-width: 480px;
-      margin: 0 auto;
-      padding: 16px;
-      background: #14161b;
-      color: #f3f4f6;
-      font-style: normal;
-      font-weight: 600;
-      flex-direction: column;
-      gap: 12px;
-      min-height: 100vh;
-    }
-    body.is-control {
-      background: #14161b;
-    }
-    body.is-control .overlay-wrap {
-      display: none;
-    }
-    body.is-control .control-panel {
-      display: flex;
-    }
-    .top-actions {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-    .btn {
-      width: 100%;
-      height: 44px;
-      border: 1px solid #2e3440;
-      border-radius: 10px;
-      background: #232834;
-      color: #ffffff;
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn-primary {
-      background: #eab308;
-      color: #111827;
-      border-color: #eab308;
-    }
-    .inputs-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      width: 100%;
-    }
-    .field-block {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      width: 100%;
-    }
-    .field-label {
-      font-size: 12px;
-      color: #9ca3af;
-    }
-    .full-input {
-      width: 100%;
-      height: 42px;
-      padding: 0 12px;
-      border-radius: 10px;
-      border: 1px solid #2e3440;
-      background: #1b1f27;
-      color: #ffffff;
-      font-size: 15px;
-    }
-    .sliders-stack {
-      display: flex;
+      max-width: 380px;
       flex-direction: column;
       gap: 10px;
-      margin-top: 4px;
+      padding-bottom: 24px;
     }
-    .slider-item {
+
+    body.control .panel {
+      display: flex;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .panel button {
+      flex: 1;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      border-radius: 10px;
+      padding: 12px 14px;
+      border: 1px solid rgba(235, 132, 22, 0.75);
+      background: #20222a;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .panel button.primary {
+      background: rgba(235, 132, 22, 0.9);
+      color: #16110a;
+    }
+
+    .field-group {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 5px;
+      width: 100%;
     }
-    .slider-head {
+
+    .field-group label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+
+    .field-group input[type="text"] {
+      width: 100%;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 700;
+      border-radius: 10px;
+      padding: 12px 14px;
+      border: 1px solid rgba(235, 132, 22, 0.75);
+      background: #20222a;
+      color: #fff;
+      outline: none;
+      text-align: left;
+    }
+
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+      background: #20222a;
+      border: 1px solid rgba(235, 132, 22, 0.45);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .slider-label {
       display: flex;
       justify-content: space-between;
       font-size: 13px;
-      color: #d1d5db;
+      font-weight: 600;
+      color: #e5e7eb;
     }
-    .slider-item input[type=range] {
+
+    .slider-group input[type="range"] {
       width: 100%;
-      accent-color: #eab308;
+      accent-color: #eb8416;
+      cursor: pointer;
+    }
+
+    .status {
+      font-size: 12px;
+      color: #9ca3af;
+      text-align: center;
+      margin-top: 2px;
     }
   </style>
 </head>
 <body>
-  <div class="overlay-wrap" id="overlay">
-    <div class="timer-row styled-text">
-      <span class="timer-hm" id="timerHm">00:00</span>
-      <span class="timer-sec" id="timerSec">00</span>
+  <div class="hud">
+    <div class="left-stack">
+      <div class="timer">
+        <span class="hm digit-style" id="hm">00:00</span>
+        <span class="sec digit-style" id="sec">00</span>
+      </div>
+      <div class="msk digit-style" id="msk">00:00</div>
     </div>
-    <div class="road-row">
-      <span class="road-emoji">🛣️</span>
-      <span class="styled-text" id="roadText">0 км</span>
-      <span class="road-emoji">🛣️</span>
+
+    <div class="progress-wrap">
+      <div class="progress-row-top digit-style">
+        <span class="road">🛣️</span>
+        <span id="roadText">0</span>
+        <span class="road">🛣️</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="progress-row-bottom digit-style" id="goalText">0 / 16 000 (0%)</div>
     </div>
-    <div class="progress-outer">
-      <div class="progress-fill" id="progressFill"></div>
-    </div>
-    <div class="msk-clock styled-text" id="mskClock">00:00</div>
   </div>
 
-  <div class="control-panel" id="controlPanel">
-    <div class="top-actions">
-      <button class="btn btn-primary" id="btnToggle">Старт</button>
-      <button class="btn" id="btnReset">Сброс</button>
+  <div class="panel">
+    <div class="btn-row">
+      <button type="button" class="primary" id="toggleBtn">Старт</button>
+      <button type="button" id="resetBtn">Сброс</button>
     </div>
 
-    <div class="inputs-stack">
-      <div class="field-block">
-        <label class="field-label" for="inStart">Старт таймера (ЧЧ:ММ:СС)</label>
-        <input class="full-input" id="inStart" type="text" placeholder="00:00:00" />
-      </div>
-      <div class="field-block">
-        <label class="field-label" for="inTarget">Цель прогресса (ЧЧ:ММ:СС)</label>
-        <input class="full-input" id="inTarget" type="text" placeholder="01:00:00" />
-      </div>
-      <div class="field-block">
-        <label class="field-label" for="inRoad">Текст между эмодзи</label>
-        <input class="full-input" id="inRoad" type="text" placeholder="0 км" />
-      </div>
+    <div class="field-group">
+      <label for="setTimeInput">Время секундомера (ЧЧ:ММ:СС)</label>
+      <input type="text" id="setTimeInput" inputmode="numeric" placeholder="00:00:00" />
     </div>
 
-    <div class="sliders-stack">
-      <div class="slider-item">
-        <div class="slider-head"><span>Прозрачность цифр</span><span id="vFill">92%</span></div>
-        <input id="sFill" type="range" min="10" max="100" value="92" />
-      </div>
-      <div class="slider-item">
-        <div class="slider-head"><span>Толщина обводки цифр</span><span id="vDigitStroke">2.0px</span></div>
-        <input id="sDigitStroke" type="range" min="0" max="8" step="0.5" value="2" />
-      </div>
-      <div class="slider-item">
-        <div class="slider-head"><span>Толщина обводки полоски</span><span id="vBarStroke">2.0px</span></div>
-        <input id="sBarStroke" type="range" min="0" max="8" step="0.5" value="2" />
-      </div>
-      <div class="slider-item">
-        <div class="slider-head"><span>Длина полоски</span><span id="vBarWidth">280px</span></div>
-        <input id="sBarWidth" type="range" min="120" max="640" step="10" value="280" />
-      </div>
-      <div class="slider-item">
-        <div class="slider-head"><span>Масштаб полоски</span><span id="vBarScale">1.0x</span></div>
-        <input id="sBarScale" type="range" min="0.5" max="2.5" step="0.1" value="1" />
-      </div>
-      <div class="slider-item">
-        <div class="slider-head"><span>Отступ между секундомером и временем</span><span id="vGap">12px</span></div>
-        <input id="sGap" type="range" min="0" max="48" step="2" value="12" />
-      </div>
-      <div class="slider-item">
-        <div class="slider-head"><span>Размер шрифта секундомера</span><span id="vTimerSize">64px</span></div>
-        <input id="sTimerSize" type="range" min="24" max="140" step="2" value="64" />
-      </div>
-      <div class="slider-item">
-        <div class="slider-head"><span>Размер шрифта времени МСК</span><span id="vClockSize">28px</span></div>
-        <input id="sClockSize" type="range" min="14" max="72" step="2" value="28" />
-      </div>
+    <div class="field-group">
+      <label for="roadInput">Значение между эмодзи дороги</label>
+      <input type="text" id="roadInput" value="0" />
     </div>
+
+    <div class="field-group">
+      <label for="currentInput">Текущее значение прогресса</label>
+      <input type="text" id="currentInput" inputmode="decimal" value="0" />
+    </div>
+
+    <div class="field-group">
+      <label for="goalInput">Цель прогресса</label>
+      <input type="text" id="goalInput" inputmode="decimal" value="16000" />
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label">
+        <span>Прозрачность цифр</span>
+        <span id="opacityVal">72%</span>
+      </div>
+      <input type="range" id="opacityRange" min="15" max="100" step="1" value="72" />
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label">
+        <span>Толщина обводки цифр</span>
+        <span id="textStrokeVal">0.055 em</span>
+      </div>
+      <input type="range" id="textStrokeRange" min="0" max="0.16" step="0.005" value="0.055" />
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label">
+        <span>Толщина обводки полоски</span>
+        <span id="barStrokeVal">2 px</span>
+      </div>
+      <input type="range" id="barStrokeRange" min="0" max="8" step="0.5" value="2" />
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label">
+        <span>Длина полоски прогресса</span>
+        <span id="barWidthVal">240 px</span>
+      </div>
+      <input type="range" id="barWidthRange" min="100" max="600" step="5" value="240" />
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label">
+        <span>Масштаб полоски прогресса</span>
+        <span id="barScaleVal">100%</span>
+      </div>
+      <input type="range" id="barScaleRange" min="50" max="200" step="5" value="100" />
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label">
+        <span>Отступ между секундомером и временем</span>
+        <span id="timeGapVal">4 px</span>
+      </div>
+      <input type="range" id="timeGapRange" min="-12" max="48" step="1" value="4" />
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label">
+        <span>Размер шрифта секундомера</span>
+        <span id="swSizeVal">64 px</span>
+      </div>
+      <input type="range" id="swSizeRange" min="28" max="140" step="2" value="64" />
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-label">
+        <span>Размер шрифта времени МСК</span>
+        <span id="mskSizeVal">64 px</span>
+      </div>
+      <input type="range" id="mskSizeRange" min="28" max="140" step="2" value="64" />
+    </div>
+
+    <div class="status" id="status">Подключение…</div>
   </div>
 
   <script>
-    const params = new URLSearchParams(location.search);
-    const room = (params.get("room") || "demo-room").trim();
+    const params = new URLSearchParams(window.location.search);
+    const room = (params.get("room") || "demo-stream-stopwatch").replace(/[^a-zA-Z0-9_-]/g, "");
     const isControl = params.get("mode") === "control";
-    if (isControl) document.body.classList.add("is-control");
+    const BROKER = (params.get("broker") || "https://ntfy.sh").replace(/\/+$/, "");
+    const TOPIC = `stream_sw_${room}`;
+    const STORAGE_KEY = `stream_sw_state_v2_${room}`;
 
-    const topicUrl = "https://ntfy.sh/obs-sw-" + encodeURIComponent(room);
+    document.body.classList.add(isControl ? "control" : "overlay");
 
-    const state = {
-      running: false,
-      baseMs: 0,
-      startedAt: 0,
-      targetMs: 3600000,
-      road: "0 км",
-      fillAlpha: 0.92,
-      strokeAlpha: 0.95,
-      digitStroke: 2,
-      barStroke: 2,
-      barWidth: 280,
-      barScale: 1,
-      gapMain: 12,
-      timerSize: 64,
-      clockSize: 28,
-    };
+    const rootEl = document.documentElement;
+    const hmEl = document.getElementById("hm");
+    const secEl = document.getElementById("sec");
+    const mskEl = document.getElementById("msk");
+    const roadTextEl = document.getElementById("roadText");
+    const progressFillEl = document.getElementById("progressFill");
+    const goalTextEl = document.getElementById("goalText");
+    const statusEl = document.getElementById("status");
 
-    function parseStartMs(str) {
-      const clean = String(str || "").trim();
-      if (!clean) return 0;
-      const parts = clean.split(":").map((n) => parseInt(n, 10) || 0);
-      if (parts.length === 3) {
-        return (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000;
-      }
-      if (parts.length === 2) {
-        return (parts[0] * 60 + parts[1]) * 1000;
-      }
-      return (parts[0] || 0) * 1000;
-    }
-
-    function getElapsedMs() {
-      if (!state.running) return state.baseMs;
-      return state.baseMs + Math.max(0, Date.now() - state.startedAt);
-    }
-
-    function pad2(n) {
-      return String(Math.floor(n)).padStart(2, "0");
-    }
-
-    function applyStyles() {
-      const r = document.documentElement.style;
-      r.setProperty("--fill-alpha", String(state.fillAlpha));
-      r.setProperty("--stroke-alpha", String(state.strokeAlpha));
-      r.setProperty("--digit-stroke", state.digitStroke + "px");
-      r.setProperty("--bar-stroke", state.barStroke + "px");
-      r.setProperty("--bar-width", state.barWidth + "px");
-      r.setProperty("--bar-scale", String(state.barScale));
-      r.setProperty("--gap-main", state.gapMain + "px");
-      r.setProperty("--timer-size", state.timerSize + "px");
-      r.setProperty("--clock-size", state.clockSize + "px");
-      document.getElementById("roadText").textContent = state.road;
-    }
-
-    function renderFrame() {
-      const elapsed = getElapsedMs();
-      const totalSec = Math.floor(elapsed / 1000);
-      const hh = Math.floor(totalSec / 3600);
-      const mm = Math.floor((totalSec % 3600) / 60);
-      const ss = totalSec % 60;
-      document.getElementById("timerHm").textContent = pad2(hh) + ":" + pad2(mm);
-      document.getElementById("timerSec").textContent = pad2(ss);
-
-      const pct = state.targetMs > 0 ? Math.min(100, (elapsed / state.targetMs) * 100) : 0;
-      document.getElementById("progressFill").style.width = pct.toFixed(2) + "%";
-
-      const msk = new Intl.DateTimeFormat("ru-RU", {
-        timeZone: "Europe/Moscow",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      }).format(new Date());
-      document.getElementById("mskClock").textContent = msk;
-
-      if (isControl) {
-        document.getElementById("btnToggle").textContent = state.running ? "Пауза" : "Старт";
-      }
-    }
-
-    async function publishState() {
-      if (!isControl) return;
-      try {
-        await fetch(topicUrl, {
-          method: "POST",
-          body: JSON.stringify(state),
-        });
-      } catch (_) {}
-    }
-
-    function subscribeRoom() {
-      const es = new EventSource(topicUrl + "/sse");
-      es.onmessage = (ev) => {
-        try {
-          const msg = JSON.parse(ev.data);
-          if (!msg || !msg.message) return;
-          const next = JSON.parse(msg.message);
-          Object.assign(state, next);
-          applyStyles();
-          renderFrame();
-        } catch (_) {}
-      };
-    }
-
-    if (isControl) {
-      document.getElementById("btnToggle").addEventListener("click", () => {
-        if (state.running) {
-          state.baseMs = getElapsedMs();
-          state.running = false;
-        } else {
-          state.startedAt = Date.now();
-          state.running = true;
-        }
-        renderFrame();
-        publishState();
-      });
-
-      document.getElementById("btnReset").addEventListener("click", () => {
-        state.running = false;
-        state.baseMs = 0;
-        state.startedAt = 0;
-        renderFrame();
-        publishState();
-      });
-
-      ["inStart", "inTarget", "inRoad"].forEach((id) => {
-        const el = document.getElementById(id);
-        el.addEventListener("focus", () => {
-          el.value = "";
-        });
-      });
-
-      document.getElementById("inStart").addEventListener("change", (e) => {
-        state.baseMs = parseStartMs(e.target.value);
-        if (state.running) state.startedAt = Date.now();
-        renderFrame();
-        publishState();
-      });
-
-      document.getElementById("inTarget").addEventListener("change", (e) => {
-        const ms = parseStartMs(e.target.value);
-        if (ms > 0) state.targetMs = ms;
-        renderFrame();
-        publishState();
-      });
-
-      document.getElementById("inRoad").addEventListener("input", (e) => {
-        state.road = e.target.value || "0 км";
-        applyStyles();
-        publishState();
-      });
-
-      const bindSlider = (id, valId, suffix, applyFn) => {
-        const s = document.getElementById(id);
-        const v = document.getElementById(valId);
-        s.addEventListener("input", () => {
-          const num = parseFloat(s.value);
-          v.textContent = num + suffix;
-          applyFn(num);
-          applyStyles();
-          publishState();
-        });
-      };
-
-      bindSlider("sFill", "vFill", "%", (n) => { state.fillAlpha = n / 100; });
-      bindSlider("sDigitStroke", "vDigitStroke", "px", (n) => { state.digitStroke = n; });
-      bindSlider("sBarStroke", "vBarStroke", "px", (n) => { state.barStroke = n; });
-      bindSlider("sBarWidth", "vBarWidth", "px", (n) => { state.barWidth = n; });
-      bindSlider("sBarScale", "vBarScale", "x", (n) => { state.barScale = n; });
-      bindSlider("sGap", "vGap", "px", (n) => { state.gapMain = n; });
-      bindSlider("sTimerSize", "vTimerSize", "px", (n) => { state.timerSize = n; });
-      bindSlider("sClockSize", "vClockSize", "px", (n) => { state.clockSize = n; });
-    } else {
-      subscribeRoom();
-    }
-
-    applyStyles();
-    renderFrame();
-    setInterval(renderFrame, 250);
-  </script>
-</body>
-</html>
+    const toggleBtn = document.getElementById("toggleBtn");
